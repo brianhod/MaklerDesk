@@ -1,0 +1,35 @@
+@inject IQueryBus Queries
+
+<div class="data-tabs"><a class="button primary" href="/policies?new=true&customerId=@CustomerId">＋ Vertrag erfassen</a><a class="button secondary" href="/tasks?new=true&customerId=@CustomerId">＋ Aufgabe erfassen</a></div>
+<div class="record-links">
+  <section class="panel"><div class="panel-heading"><h2>Verträge (@policies.Count)</h2></div>
+    @if(policies.Count==0){<p class="muted">Keine Verträge</p>}
+    @foreach(var p in policies){<div class="task-row"><div><a href="/policies/@p.Id">@p.Number · @p.Product</a><small>@p.AnnualPremium.ToString("C2") / Jahr</small></div><StatusBadge Value="@p.Status"/></div>}
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Schäden (@claims.Count)</h2></div>
+    @if(claims.Count==0){<p class="muted">Keine Schäden</p>}
+    @foreach(var c in claims){<div class="task-row"><div><a href="/claims/@c.Id">@c.Number · @c.Title</a><small>@c.EstimatedLoss.ToString("C2")</small></div><StatusBadge Value="@c.Status"/></div>}
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Aufgaben (@tasks.Count)</h2></div>
+    @if(tasks.Count==0){<p class="muted">Keine Aufgaben</p>}
+    @foreach(var t in tasks){<div class="task-row"><div><a href="/tasks/@t.Id">@t.Title</a><small>@t.DueDate.ToString("dd.MM.yyyy")</small></div><StatusBadge Value="@t.Status"/></div>}
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Dokumente (@docs.Count)</h2><a href="/documents" class="text-link">Archiv →</a></div>
+    @if(docs.Count==0){<p class="muted">Keine verknüpften Dokumente</p>}
+    @foreach(var d in docs){<div class="task-row"><FileBadge Type="@d.Type"/><a href="/document/@d.Id">@d.Title</a></div>}
+  </section>
+</div>
+@code {
+    [Parameter] public Guid CustomerId {get;set;}
+    private List<Policy> policies=[];
+    private List<Claim> claims=[];
+    private List<BrokerTask> tasks=[];
+    private List<ArchiveDocument> docs=[];
+    protected override async Task OnParametersSetAsync(){
+        policies=(await Queries.AskAsync(new ListRecords<Policy>())).Where(x=>x.CustomerId==CustomerId).ToList();
+        claims=(await Queries.AskAsync(new ListRecords<Claim>())).Where(x=>x.Policy?.CustomerId==CustomerId).ToList();
+        tasks=(await Queries.AskAsync(new ListRecords<BrokerTask>())).Where(x=>x.CustomerId==CustomerId).ToList();
+        var ids=(await Queries.AskAsync(new ListDocumentLinks(CustomerId))).Select(x=>x.DocumentId).ToHashSet();
+        docs=(await Queries.AskAsync(new ListDocuments())).Where(x=>ids.Contains(x.Id)).ToList();
+    }
+}

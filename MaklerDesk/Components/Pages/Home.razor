@@ -1,0 +1,63 @@
+@page "/"
+@inject IQueryBus Queries
+
+<PageTitle>Übersicht | MaklerDesk</PageTitle>
+<div class="page-heading"><div><h1>Maklerübersicht</h1><p>@DateTime.Today.ToString("dddd, dd. MMMM yyyy") · Kundenbestand und offene Vorgänge</p></div><a class="button primary" href="/customers?new=true">＋ Kunde anlegen</a></div>
+@if (!loaded)
+{
+    <div class="panel">Daten werden geladen …</div>
+}
+else
+{
+    <div class="metrics">
+        <a class="metric" href="/customers"><span class="metric-label">Aktive Kunden</span><strong>@customers.Count(x=>x.Status=="Aktiv")</strong><small>@customers.Count Kunden gesamt</small></a>
+        <a class="metric" href="/policies"><span class="metric-label">Aktive Verträge</span><strong>@activePolicies.Count</strong><small>@activePolicies.Sum(x=>x.AnnualPremium).ToString("C0") Jahresprämie</small></a>
+        <a class="metric" href="/claims"><span class="metric-label">Offene Schäden</span><strong class="amber">@claims.Count(x=>x.IsOpen)</strong><small>@claims.Where(x=>x.IsOpen).Sum(x=>x.EstimatedLoss).ToString("C0") geschätzter Schaden</small></a>
+        <a class="metric" href="/tasks"><span class="metric-label">Offene Aufgaben</span><strong>@tasks.Count(x=>x.Status!="Erledigt")</strong><small>@tasks.Count(x=>x.IsOverdue) überfällig</small></a>
+    </div>
+    <div class="dashboard-grid">
+        <section class="panel">
+            <div class="panel-heading"><h2>Vertragsbestand nach Sparte</h2><span class="muted">Aktive Verträge</span></div>
+            @foreach(var item in activePolicies.GroupBy(x=>x.Product).OrderByDescending(x=>x.Count()))
+            {
+                <div class="bar-row"><span>@item.Key</span><div class="bar-track"><div class="bar-fill green-bg" style="width:@(item.Count()*100/Math.Max(activePolicies.Count,1))%"></div></div><strong>@item.Count()</strong></div>
+            }
+            <div class="portfolio-total"><span>Geschätzte Jahresprovision</span><strong>@activePolicies.Sum(x=>x.EstimatedCommission).ToString("C2")</strong></div>
+        </section>
+        <section class="panel">
+            <div class="panel-heading"><h2>Wiedervorlagen</h2><a href="/tasks" class="text-link">Alle Aufgaben →</a></div>
+            @foreach(var task in tasks.Where(x=>x.Status!="Erledigt").Take(4))
+            {
+                <div class="task-row"><span class="task-date @(task.IsOverdue ? "late" : "")">@task.DueDate.ToString("dd.MM")</span><div><a href="/tasks/@task.Id">@task.Title</a><small>@task.CustomerName</small></div><StatusBadge Value="@task.Priority" /></div>
+            }
+        </section>
+    </div>
+    <div class="dashboard-grid">
+        <section class="panel"><div class="panel-heading"><h2>Vertragsverlängerungen (60 Tage)</h2><a href="/policies" class="text-link">Verträge →</a></div>
+            <div class="table-scroll"><table class="recent"><thead><tr><th>Vertrag</th><th>Kunde</th><th>Verlängerung</th></tr></thead><tbody>
+            @foreach(var p in activePolicies.Where(x=>x.RenewalDate.Date>=DateTime.Today && x.RenewalDate.Date<=DateTime.Today.AddDays(60)).Take(6))
+            { <tr><td><a href="/policies/@p.Id">@p.Number</a><small class="muted block-small">@p.Product</small></td><td>@p.CustomerName</td><td>@p.RenewalDate.ToString("dd.MM.yyyy")</td></tr> }
+            </tbody></table></div>
+        </section>
+        <section class="panel"><div class="panel-heading"><h2>Offene Schadenfälle</h2><a href="/claims" class="text-link">Schäden →</a></div>
+            @foreach(var claim in claims.Where(x=>x.IsOpen).Take(4))
+            { <div class="task-row"><div><a href="/claims/@claim.Id">@claim.Title</a><small>@claim.CustomerName · @claim.EstimatedLoss.ToString("C0")</small></div><StatusBadge Value="@claim.Status"/></div> }
+        </section>
+    </div>
+    <section class="panel"><div class="panel-heading"><h2>Zuletzt bearbeitete Dokumente</h2><a href="/documents" class="text-link">Archiv →</a></div><div class="table-scroll"><table class="recent"><thead><tr><th>Dokument</th><th>Status</th><th>Geändert</th></tr></thead><tbody>
+    @foreach(var d in docs.Take(4)){<tr><td><div class="doc-label"><FileBadge Type="@d.Type"/><a href="/document/@d.Id">@d.Title</a></div></td><td><StatusBadge Value="@d.Status"/></td><td>@d.UpdatedAt.ToString("dd.MM.yyyy")</td></tr>}
+    </tbody></table></div></section>
+}
+@code {
+    private List<Customer> customers=[];
+    private List<Policy> activePolicies=[];
+    private List<Claim> claims=[];
+    private List<BrokerTask> tasks=[];
+    private List<ArchiveDocument> docs=[];
+    private bool loaded;
+    protected override async Task OnInitializedAsync(){
+        customers=await Queries.AskAsync(new ListRecords<Customer>());
+        activePolicies=(await Queries.AskAsync(new ListRecords<Policy>())).Where(x=>x.Status=="Aktiv").ToList();
+        claims=await Queries.AskAsync(new ListRecords<Claim>()); tasks=await Queries.AskAsync(new ListRecords<BrokerTask>()); docs=await Queries.AskAsync(new ListDocuments()); loaded=true;
+    }
+}

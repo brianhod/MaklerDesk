@@ -1,0 +1,243 @@
+@page "/claims"
+@page "/claims/{Id:guid}"
+@inject IQueryBus Queries
+@inject ICommandBus Commands
+@inject NavigationManager Nav
+<PageTitle>Schäden | MaklerDesk</PageTitle>
+@if (edit is not null)
+{
+    <div class="page-heading">
+        <div>
+            <a class="text-link back" href="/claims">← Schäden</a>
+            <h1>@(edit.Revision == 0 ? "Schaden erfassen" : edit.Number)</h1>
+            <p>Schaden · @(edit.Revision == 0 ? "Neuer Datensatz" : "Revision " + edit.Revision)</p>
+        </div>
+    </div>
+    <section class="panel form-panel">
+        <h2>Stammdaten</h2>
+        <EditForm Model="@edit" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="number">Schadennummer</label>
+                    <InputText id="number" @bind-Value="edit.Number" />
+                    <ValidationMessage For="@(() => edit.Number)" />
+                </div>
+                <div class="field">
+                    <label for="policyid">Versicherungsvertrag</label>
+                    <InputSelect id="policyid" @bind-Value="edit.PolicyId" disabled="@(edit.Revision > 0)">
+                        <option value="@Guid.Empty">Vertrag auswählen</option>
+                        @foreach (var p in policies)
+                        {
+                            <option value="@p.Id">@p.Number · @p.CustomerName · @p.Product</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => edit.PolicyId)" />
+                </div>
+                <div class="field full">
+                    <label for="title">Schadentitel</label>
+                    <InputText id="title" @bind-Value="edit.Title" />
+                    <ValidationMessage For="@(() => edit.Title)" />
+                </div>
+                <div class="field">
+                    <label for="lossdate">Schadendatum</label>
+                    <InputDate id="lossdate" @bind-Value="edit.LossDate" />
+                    <ValidationMessage For="@(() => edit.LossDate)" />
+                </div>
+                <div class="field">
+                    <label for="reporteddate">Meldedatum</label>
+                    <InputDate id="reporteddate" @bind-Value="edit.ReportedDate" />
+                    <ValidationMessage For="@(() => edit.ReportedDate)" />
+                </div>
+                <div class="field">
+                    <label for="estimatedloss">Geschätzter Schaden (EUR)</label>
+                    <InputNumber id="estimatedloss" @bind-Value="edit.EstimatedLoss" step="0.01" />
+                    <ValidationMessage For="@(() => edit.EstimatedLoss)" />
+                </div>
+                <div class="field">
+                    <label for="paidamount">Regulierte Summe (EUR)</label>
+                    <InputNumber id="paidamount" @bind-Value="edit.PaidAmount" step="0.01" />
+                    <ValidationMessage For="@(() => edit.PaidAmount)" />
+                </div>
+                <div class="field">
+                    <label for="status">Status</label>
+                    <InputSelect id="status" @bind-Value="edit.Status">
+                        @foreach (var option in BrokerOptions.ClaimStatuses)
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => edit.Status)" />
+                </div>
+                <div class="field full">
+                    <label for="notes">Notizen</label>
+                    <InputTextArea id="notes" @bind-Value="edit.Notes" rows="4" />
+                    <ValidationMessage For="@(() => edit.Notes)" />
+                </div>
+            </div>
+
+            @if (error is not null)
+            {
+                <div class="notice error" role="alert">@error</div>
+            }
+            <div class="form-actions">
+                <a class="button secondary" href="/claims">Abbrechen</a>
+                <button type="submit" class="button primary" disabled="@busy">@(busy ? "Speichern …" : "Speichern")</button>
+            </div>
+        </EditForm>
+    </section>
+    @if (edit.Revision > 0)
+    {
+        <div class="record-links-area">
+            <a class="button secondary" href="/policies/@edit.PolicyId">Vertrag öffnen →</a>
+        </div>
+    }
+}
+else
+{
+    <div class="page-heading">
+        <div>
+            <h1>Schäden</h1>
+            <p>Schadenmeldungen erfassen, verfolgen und regulierte Beträge dokumentieren.</p>
+        </div>
+        <a class="button primary" href="/claims?new=true">＋ Schaden erfassen</a>
+    </div>
+    <section class="panel">
+        <div class="filters">
+            <div class="field grow">
+                <label for="query">Suche</label><input id="query" placeholder="Schäden durchsuchen …"
+                                                       @bind="query" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="filter">Status</label><select id="filter" @bind="status">
+                <option value="">Alle Status</option>
+                @foreach (var option in BrokerOptions.ClaimStatuses)
+                {
+                    <option>@option</option>
+                }
+            </select>
+        </div>
+        <button class="button secondary" @onclick="Reset">Filter löschen</button>
+    </div>
+    @if (error is not null)
+    {
+        <div class="notice error" role="alert">@error</div>
+    }
+    <div class="grid-summary">
+        <span>@Filtered.Count Datensätze</span>
+        <button class="button secondary small" disabled="@(grid is null || Filtered.Count == 0)" @onclick="Export">
+            Excel
+            exportieren
+        </button>
+    </div>
+    <SfGrid @ref="grid" TValue="Claim" DataSource="@Filtered" AllowPaging="true" AllowSorting="true"
+            AllowFiltering="true" AllowResizing="true" AllowExcelExport="true" Width="100%">
+        <GridPageSettings PageSize="10" />
+        <GridFilterSettings Type="Syncfusion.Blazor.Grids.FilterType.Menu" />
+        <GridColumns>
+            <GridColumn Field="@nameof(Claim.Number)" HeaderText="Schadennummer" Width="145">
+                <Template Context="item">
+                    @{
+                        var row = (Claim)item;
+                    }
+                    <a class="text-link" href="/claims/@row.Id">@row.Number</a>
+                </Template>
+            </GridColumn>
+            <GridColumn Field="@nameof(Claim.Title)" HeaderText="Schaden" Width="190" />
+            <GridColumn Field="@nameof(Claim.CustomerName)" HeaderText="Kunde" Width="175" />
+            <GridColumn Field="@nameof(Claim.PolicyNumber)" HeaderText="Vertrag" Width="130" />
+            <GridColumn Field="@nameof(Claim.ReportedDate)" HeaderText="Gemeldet" Width="125" Type="ColumnType.Date"
+                        Format="dd.MM.yyyy" />
+            <GridColumn Field="@nameof(Claim.EstimatedLoss)" HeaderText="Schätzung" Width="120" Format="C2"
+                        TextAlign="TextAlign.Right" />
+            <GridColumn Field="@nameof(Claim.PaidAmount)" HeaderText="Reguliert" Width="120" Format="C2"
+                        TextAlign="TextAlign.Right" />
+            <GridColumn Field="@nameof(Claim.Status)" HeaderText="Status" Width="180">
+                <Template Context="item">
+                    <StatusBadge Value="@(((Claim)item).Status)" />
+                </Template>
+            </GridColumn>
+            <GridColumn HeaderText="Aktion" Width="105" AllowFiltering="false" AllowSorting="false">
+                <Template Context="item"><a class="text-link" href="/claims/@(((Claim)item).Id)">Öffnen →</a></Template>
+            </GridColumn>
+        </GridColumns>
+    </SfGrid>
+</section>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "new")]
+    public bool New { get; set; }
+
+    private List<Policy> policies = [];
+
+    [SupplyParameterFromQuery(Name = "policyId")]
+    public Guid? PolicyId { get; set; }
+
+    private List<Claim> rows = [];
+    private Claim? edit;
+    private SfGrid<Claim>? grid;
+    private string query = "", status = "";
+    private string? error;
+    private bool busy;
+    private List<Claim> Filtered => rows.Where(x => (status == "" || x.Status == status) && (x.Number + " " + x.CustomerName + " " + x.Title + " " + x.PolicyNumber).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        edit = null;
+        rows = Id.HasValue || New ? [] : await Queries.AskAsync(new ListRecords<Claim>());
+        policies = await Queries.AskAsync(new ListRecords<Policy>());
+        if (Id.HasValue)
+        {
+            edit = await Queries.AskAsync(new GetRecord<Claim>(Id.Value));
+            if (edit is null) error = "Datensatz nicht gefunden.";
+        }
+        else if (New) edit = new() { Number = NewNumber("S"), PolicyId = PolicyId ?? Guid.Empty };
+    }
+
+    private async Task Save()
+    {
+        if (edit is null || busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            await Commands.SendAsync(edit.Revision == 0 ? (ICommand<RecordSaved>)new CreateRecord<Claim>(edit) : new UpdateRecord<Claim>(edit));
+            Nav.NavigateTo("/claims");
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Reset()
+    {
+        query = status = "";
+    }
+
+    private async Task Export()
+    {
+        if (grid is not null)
+        {
+            try
+            {
+                await grid.ExportToExcelAsync();
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+            }
+        }
+    }
+
+    private static string NewNumber(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+}

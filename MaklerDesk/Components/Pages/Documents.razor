@@ -1,0 +1,80 @@
+@page "/documents"
+@inject IQueryBus Queries
+<PageTitle>Dokumente | MaklerDesk</PageTitle>
+<div class="page-heading"><div><h1>Dokumente</h1><p>Durchsuchen, filtern und verwalten Sie Ihr Archiv.</p></div><a class="button primary" href="/new">＋ Dokument erfassen</a></div>
+<div class="panel">
+    <div class="filters">
+        <div class="field grow">
+            <label for="query">Suche</label>
+            <input id="query" placeholder="Titel, Aktenzeichen, Bearbeiter …" @bind="query" @bind:event="oninput" />
+        </div>
+
+        <div class="field">
+            <label for="status">Status</label>
+               <select id="status" @bind="status">
+                   <option value="">Alle Status</option>@foreach(var s in ArchiveOptions.Statuses)
+                        {
+                            <option>@s</option>
+                        }
+                </select>
+        </div>
+    <div class="field">
+        <label for="format">Dateiformat</label>
+        <select id="format" @bind="format">
+            <option value="">Alle Formate</option>
+            <option>PDF</option>
+            <option>DOCX</option>
+            <option>XLSX</option>
+        </select>
+     </div>
+    <button class="button secondary" @onclick="Reset">Filter löschen</button>
+</div>
+<div class="grid-summary"><span>@Filtered.Count Dokumente</span><button class="button secondary small" @onclick="Export" disabled="@(grid is null || Filtered.Count == 0)">Excel exportieren</button></div>
+<SfGrid @ref="grid" TValue="ArchiveDocument" DataSource="@Filtered" AllowPaging="true" AllowSorting="true" AllowFiltering="true" AllowResizing="true" AllowExcelExport="true" Width="100%">
+    <GridPageSettings PageSize="10" />
+    <GridFilterSettings Type="Syncfusion.Blazor.Grids.FilterType.Menu" />
+    <GridColumns>
+        <GridColumn Field="@nameof(ArchiveDocument.Reference)" HeaderText="Aktenzeichen" IsPrimaryKey="true" Width="125" />
+        <GridColumn Field="@nameof(ArchiveDocument.Title)" HeaderText="Dokument" Width="230">
+            <Template Context="item">@{
+                var doc = (ArchiveDocument)item;
+            }
+            <div class="doc-label"><FileBadge Type="@doc.Type" /><a href="/document/@doc.Id">@doc.Title</a></div></Template>
+        </GridColumn>
+        <GridColumn Field="@nameof(ArchiveDocument.Category)" HeaderText="Kategorie" Width="135" />
+        <GridColumn Field="@nameof(ArchiveDocument.Department)" HeaderText="Abteilung" Width="120" />
+        <GridColumn Field="@nameof(ArchiveDocument.Owner)" HeaderText="Bearbeiter" Width="130" />
+        <GridColumn Field="@nameof(ArchiveDocument.Status)" HeaderText="Status" Width="150">
+            <Template Context="item"><StatusBadge Value="@(((ArchiveDocument)item).Status)" /></Template>
+        </GridColumn>
+        <GridColumn Field="@nameof(ArchiveDocument.UpdatedAt)" HeaderText="Geändert" Format="dd.MM.yyyy" Type="ColumnType.Date" Width="125" />
+        <GridColumn Field="@nameof(ArchiveDocument.Version)" HeaderText="Version" Width="85" TextAlign="TextAlign.Right" />
+        <GridColumn HeaderText="Aktion" Width="100" AllowFiltering="false" AllowSorting="false"><Template Context="item"><a class="text-link" href="/document/@(((ArchiveDocument)item).Id)">Öffnen →</a></Template></GridColumn>
+    </GridColumns>
+</SfGrid>
+
+</div>
+@if (error is not null)
+{
+    <div class="notice error" role="alert">@error</div>
+}
+@code {
+    [SupplyParameterFromQuery(Name = "status")] public string? InitialStatus { get; set; }
+    private List<ArchiveDocument> documents = [];
+    private SfGrid<ArchiveDocument>? grid;
+    private string query = "", status = "", format = "";
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => documents = await Queries.AskAsync(new ListDocuments());
+    protected override void OnParametersSet() => status = ArchiveOptions.Statuses.Contains(InitialStatus) ? InitialStatus! : "";
+    private List<ArchiveDocument> Filtered => documents.Where(d =>
+        (status == "" || d.Status == status) && (format == "" || d.Type == format) &&
+        (query.Trim() == "" || $"{d.Reference} {d.Title} {d.Owner} {d.Department}".Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
+    private void Reset() { query = status = format = ""; }
+    private async Task Export()
+    {
+        if (grid is null) return;
+        try { error = null; await grid.ExportToExcelAsync(); }
+        catch (Exception ex) { error = "Export fehlgeschlagen: " + ex.Message; }
+    }
+}

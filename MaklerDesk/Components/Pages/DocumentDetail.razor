@@ -1,0 +1,91 @@
+@page "/document/{Id:guid}"
+@inject IQueryBus Queries
+@inject ICommandBus Commands
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+<PageTitle>@(doc?.Title ?? "Dokument") | MaklerDesk</PageTitle>
+@if (loading)
+{
+    <div class="panel">Dokument wird geladen …</div>
+}
+else if (doc is null || bytes is null)
+{
+
+    <h1>Dokument nicht gefunden</h1><a href="/documents">Zur Übersicht</a>
+}
+else
+{
+    <div class="page-heading"><div><a class="text-link back" href="/documents">← Dokumente</a><h1>@doc.Title</h1><div class="doc-meta">@doc.Reference · Version @doc.Version · @doc.Type · @doc.SizeLabel <StatusBadge Value="@doc.Status" /></div></div><button class="button secondary" @onclick="() => Download(doc.Version)">Aktuelle Version herunterladen ↓</button></div>
+    @if (message is not null)
+    {
+        <div class="notice success" role="status">@message</div>
+    }
+    @if (error is not null)
+    {
+        <div class="notice error" role="alert">@error</div>
+    }
+    <div class="detail-grid">
+        <div class="panel metadata"><h2>Dokumentinformationen</h2><dl class="detail-list compact"><dt>Kategorie</dt><dd>@doc.Category</dd><dt>Abteilung</dt><dd>@doc.Department</dd><dt>Bearbeiter</dt><dd>@doc.Owner</dd><dt>Geändert</dt><dd>@doc.UpdatedAt.ToString("dd.MM.yyyy HH:mm")</dd><dt>Notizen</dt><dd>@(doc.Notes == "" ? "—" : doc.Notes)</dd></dl></div>
+        <div class="panel metadata"><h2>Freigabe & Ablage</h2><div class="field"><label for="status">Status ändern</label><select id="status" @bind="status">@foreach(var s in ArchiveOptions.Statuses){
+            <option>@s</option>
+        }
+    </select></div><button class="button secondary" @onclick="ChangeStatus" disabled="@(status == doc.Status)">Status speichern</button><small class="muted">Neue Dateiversionen werden als Entwurf gespeichert.</small></div>
+    <div class="panel metadata"><h2>Versionsverlauf</h2><div class="version-list">@foreach(var v in doc.Versions.OrderByDescending(x => x.Number)){
+        <div class="version-row"><div><strong>Version @v.Number</strong><small>@v.CreatedAt.ToString("dd.MM.yy HH:mm") · @v.Note</small></div><button class="button secondary small" @onclick="() => Download(v.Number)" aria-label="Version herunterladen">↓</button></div>
+    }
+</div></div>
+</div>
+    @if (doc.Status == "Archiviert")
+{
+    <div class="notice">Dieses Dokument ist archiviert. Ändern Sie den Status, um eine neue Version zu speichern. Der Editor dient hier nur zur Vorschau; Änderungen werden nicht übernommen.</div>
+}
+<DocumentAssociation DocumentId="@doc.Id" />
+<section class="panel editor-panel">
+    <OfficeEditor @key="doc.Id" Type="@doc.Type" Bytes="@bytes" FileName="@doc.FileName" AllowSave="@(doc.Status != "Archiviert")" OnSave="SaveVersion" />
+</section>
+}
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ArchiveDocument? doc;
+    private byte[]? bytes;
+    private bool loading = true;
+    private string status = "";
+    private string? error, message;
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true; error = message = null;
+        doc = await Queries.AskAsync(new GetDocument(Id));
+        bytes = doc is null ? null : (await Queries.AskAsync(new ReadDocumentVersion(Id, doc.Version)))?.Bytes;
+        status = doc?.Status ?? "";
+        loading = false;
+    }
+    private async Task Download(int revision)
+    {
+        error = null;
+        try
+        {
+            var file = await Queries.AskAsync(new ReadDocumentVersion(Id, revision));
+            if (file is null) { error = "Datei nicht gefunden."; return; }
+            using var stream = new MemoryStream(file.Value.Bytes);
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("maklerDeskDownload", file.Value.FileName, file.Value.ContentType, reference);
+        }
+        catch (Exception ex) { error = "Download fehlgeschlagen: " + ex.Message; }
+    }
+    private async Task ChangeStatus()
+    {
+        if (doc is null) return;
+        error = message = null;
+        try { doc = await Commands.SendAsync(new ChangeDocumentStatus(Id, status)); message = "Status wurde gespeichert."; }
+        catch (Exception ex) { error = ex.Message; }
+    }
+    private async Task SaveVersion(byte[] updated)
+    {
+        if (doc is null) return;
+        error = message = null;
+        doc = await Commands.SendAsync(new AddDocumentVersion(Id, doc.Version, updated));
+        status = doc.Status;
+        
+        message = $"Version {doc.Version} wurde gespeichert.";
+    }
+}

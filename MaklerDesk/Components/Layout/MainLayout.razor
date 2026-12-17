@@ -1,0 +1,32 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <aside class="sidebar">
+        <a class="brand" href="/"><span class="brand-mark">A</span><span>AutArc<span class="brand-accent"></span><small>Versicherungsmakler</small></span></a>
+        <div class="nav-title">Maklerverwaltung</div>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All"><span class="nav-icon">▦</span> Übersicht</NavLink>
+            <NavLink href="/customers"><span class="nav-icon">◎</span> Kunden</NavLink>
+            <NavLink href="/policies"><span class="nav-icon">▤</span> Verträge</NavLink>
+            <NavLink href="/claims"><span class="nav-icon">◇</span> Schäden</NavLink>
+            <NavLink href="/tasks"><span class="nav-icon">✓</span> Aufgaben</NavLink>
+        </nav>
+        <div class="nav-title">Dokumentenarchiv</div>
+        <nav>
+            <NavLink href="/documents"><span class="nav-icon">▣</span> Dokumente</NavLink>
+            <NavLink href="/new"><span class="nav-icon">＋</span> Dokument erfassen</NavLink>
+        </nav>
+        <div class="nav-title">Office-Werkzeuge</div>
+        <nav>
+            <NavLink href="/workspace/pdf"><span class="nav-icon file-pdf">P</span> PDF Viewer</NavLink>
+            <NavLink href="/workspace/word"><span class="nav-icon file-word">W</span> Word Editor</NavLink>
+            <NavLink href="/workspace/excel"><span class="nav-icon file-excel">X</span> Spreadsheet</NavLink>
+        </nav>
+        <div class="sidebar-bottom"><span class="live-dot"></span> Lokales Demo-System<br /><small>Blazor · Syncfusion · Firebird</small></div>
+    </aside>
+    <div class="main">
+        <header class="topbar"><span class="breadcrumb">AutArc <span> / </span> Arbeitsbereich</span><div class="user"><span class="avatar">DM</span><span>Demo-Makler<small>Lokaler Benutzer</small></span></div></header>
+        <main class="content">@Body</main>
+    </div>
+</div>
+<div id="blazor-error-ui">Verbindung unterbrochen. <a href="" class="reload">Neu laden</a></div>

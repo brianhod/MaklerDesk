@@ -1,0 +1,56 @@
+@page "/workspace/{Tool}"
+@inject IWebHostEnvironment Env
+@inject ICommandBus Commands
+@inject NavigationManager Nav
+<PageTitle>@Heading | AutArcApp </PageTitle>
+<div class="page-heading"><div><h1>@Heading</h1><p>Öffnen und bearbeiten Sie eine Beispieldatei oder Ihre eigene Datei.</p></div><a class="button secondary" href="/documents">Zum Archiv →</a></div>
+@if (bytes is null)
+{
+    <div class="panel">Datei oder Werkzeug nicht verfügbar.</div>
+}
+else
+{
+    <div class="panel workspace-bar"><div class="field"><label>Eigene Datei öffnen</label><InputFile OnChange="Open" accept="@Extension" /></div><button class="button secondary" @onclick="Reset">Beispieldatei laden</button></div>
+    @if (error is not null) { <div class="notice error" role="alert">@error</div> }
+    <section class="panel editor-panel"><OfficeEditor @key="editorKey" Type="@FileType" Bytes="@bytes" FileName="@fileName" AllowSave="true" AllowDownload="true" SaveLabel="Als neues Dokument archivieren" OnSave="Archive" /></section>
+}
+@code {
+    [Parameter] public string Tool { get; set; } = "";
+    private byte[]? bytes;
+    private int editorKey;
+    private string fileName = "";
+    private string? error;
+    private string FileType => Tool switch { "pdf" => "PDF", "word" => "DOCX", "excel" => "XLSX", _ => "" };
+    private string Extension => "." + FileType.ToLowerInvariant();
+    private string Heading => Tool switch { "pdf" => "PDF Viewer", "word" => "Word Editor", "excel" => "Spreadsheet", _ => "Werkzeug nicht gefunden" };
+    protected override async Task OnParametersSetAsync() => await Reset();
+    private async Task Reset()
+    {
+        error = null;
+        fileName = Tool switch { "pdf" => "Versicherungsschein.pdf", "word" => "Beratungsprotokoll.docx", "excel" => "Provisionsuebersicht.xlsx", _ => "" };
+        var path = Path.Combine(Env.ContentRootPath, "SampleData", fileName);
+        bytes = fileName != "" && File.Exists(path) ? await File.ReadAllBytesAsync(path) : null;
+        editorKey++;
+    }
+    private async Task Open(InputFileChangeEventArgs e)
+    {
+        error = null;
+        try
+        {
+            if (!string.Equals(Path.GetExtension(e.File.Name), Extension, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Bitte wählen Sie eine Datei im richtigen Format.");
+            await using var input = e.File.OpenReadStream(ArchiveOptions.MaxBytes);
+            using var stream = new MemoryStream();
+            await input.CopyToAsync(stream);
+            var data = stream.ToArray();
+            ArchiveFileValidator.ValidateFile(Extension, data);
+            bytes = data; fileName = e.File.Name; editorKey++;
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+    private async Task Archive(byte[] data)
+    {
+        var doc = await Commands.SendAsync(new CreateDocument(new(Path.GetFileNameWithoutExtension(fileName), "Sonstiges", "Verwaltung", "Demo-Makler", "Aus Office-Werkzeug importiert"), fileName, data));
+        Nav.NavigateTo($"/document/{doc.Id}");
+    }
+}

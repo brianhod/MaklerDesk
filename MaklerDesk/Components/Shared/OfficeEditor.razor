@@ -1,0 +1,100 @@
+@using Syncfusion.Blazor.SfPdfViewer
+@using Syncfusion.Blazor.DocumentEditor
+@using Syncfusion.Blazor.Spreadsheet
+
+<div class="editor-wrap">
+    <div class="editor-actions"><span class="muted">@FileName</span><span class="spacer"></span>
+        @if (AllowSave) { <button class="button primary small" disabled="@(!Ready || busy)" @onclick="Save">@(busy ? "Speichern …" : SaveLabel)</button> }
+        @if (AllowDownload && Type == "DOCX") { <button class="button secondary small" disabled="@(!Ready || busy)" @onclick="DownloadWord">DOCX herunterladen</button> }
+        @if (AllowDownload && Type == "XLSX") { <button class="button secondary small" disabled="@(!Ready || busy)" @onclick="DownloadSpreadsheet">XLSX herunterladen</button> }
+    </div>
+    @if (error is not null) { <div class="notice error" role="alert">@error</div> }
+    @switch (Type)
+    {
+        case "PDF":
+            <SfPdfViewer2 @ref="pdf" DocumentPath="@PdfPath" Height="650px" Width="100%" />
+            break;
+        case "DOCX":
+            <SfDocumentEditorContainer @ref="word" EnableToolbar="true" Height="650px">
+                <DocumentEditorContainerEvents Created="WordCreated" />
+            </SfDocumentEditorContainer>
+            break;
+        case "XLSX":
+            <SfSpreadsheet @ref="sheet" DataSource="@Bytes" Height="650px">
+                <SpreadsheetRibbon />
+            </SfSpreadsheet>
+            break;
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Type { get; set; } = "";
+    [Parameter, EditorRequired] public byte[] Bytes { get; set; } = [];
+    [Parameter] public string FileName { get; set; } = "Dokument";
+    [Parameter] public bool AllowSave { get; set; }
+    [Parameter] public bool AllowDownload { get; set; }
+    [Parameter] public string SaveLabel { get; set; } = "Neue Version speichern";
+    [Parameter] public EventCallback<byte[]> OnSave { get; set; }
+
+    private SfPdfViewer2? pdf;
+    private SfDocumentEditorContainer? word;
+    private SfSpreadsheet? sheet;
+    private bool wordReady, mounted, busy;
+    private string? error;
+    private string PdfPath => "data:application/pdf;base64," + Convert.ToBase64String(Bytes);
+    private bool Ready => Type switch { "PDF" => mounted && pdf is not null, "DOCX" => wordReady, "XLSX" => mounted && sheet is not null, _ => false };
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) { mounted = true; StateHasChanged(); }
+        return Task.CompletedTask;
+    }
+
+    private async Task WordCreated(object _)
+    {
+        try
+        {
+            if (word is null) return;
+            using var stream = new MemoryStream(Bytes, writable: false);
+            await word.DocumentEditor.OpenAsync(stream, ImportFormatType.Docx);
+            wordReady = true;
+        }
+        catch (Exception ex) { error = "Word-Datei konnte nicht geöffnet werden: " + ex.Message; }
+    }
+
+    private async Task Save()
+    {
+        error = null; busy = true;
+        try
+        {
+            byte[] updated;
+            switch (Type)
+            {
+                case "PDF": updated = await pdf!.GetDocumentAsync(); break;
+                case "DOCX":
+                    var encoded = await word!.DocumentEditor.SaveAsBlobAsync(FormatType.Docx);
+                    updated = Convert.FromBase64String(encoded);
+                    break;
+                case "XLSX":
+                    using (var stream = await sheet!.SaveAsStreamAsync())
+                    { updated = stream.ToArray(); }
+                    break;
+                default: return;
+            }
+            await OnSave.InvokeAsync(updated);
+        }
+        catch (Exception ex) { error = "Speichern fehlgeschlagen: " + ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task DownloadWord()
+    {
+        try { await word!.DocumentEditor.SaveAsync(Path.GetFileNameWithoutExtension(FileName), FormatType.Docx); }
+        catch(Exception ex) { error = ex.Message; }
+    }
+
+    private async Task DownloadSpreadsheet()
+    {
+        try { await sheet!.SaveAsync(new SaveOptions { FileName = Path.GetFileNameWithoutExtension(FileName), SaveType = SaveType.Xlsx }); }
+        catch(Exception ex) { error = ex.Message; }
+    }
+}

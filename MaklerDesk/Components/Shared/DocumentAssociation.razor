@@ -1,0 +1,38 @@
+@inject IQueryBus Queries
+@inject ICommandBus Commands
+<section class="panel">
+  <div class="panel-heading"><h2>Zuordnung zur Kundenakte</h2></div>
+  <div class="link-form">
+    <div class="field"><label for="linkedcustomer">Kunde</label><select id="linkedcustomer" value="@customerId" @onchange="CustomerChanged"><option value="@Guid.Empty">Nicht zugeordnet</option>@foreach(var c in customers){<option value="@c.Id">@c.Number · @c.Name</option>}</select></div>
+    <div class="field"><label for="linkedpolicy">Vertrag (optional)</label><select id="linkedpolicy" value="@policyId" @onchange="PolicyChanged" disabled="@(customerId==Guid.Empty)"><option value="@Guid.Empty">Kein Vertrag</option>@foreach(var p in policies.Where(x=>x.CustomerId==customerId)){<option value="@p.Id">@p.Number · @p.Product</option>}</select></div>
+    <div class="field"><label for="linkedclaim">Schaden (optional)</label><select id="linkedclaim" @bind="claimId" disabled="@(policyId==Guid.Empty)"><option value="@Guid.Empty">Kein Schaden</option>@foreach(var c in claims.Where(x=>x.PolicyId==policyId)){<option value="@c.Id">@c.Number · @c.Title</option>}</select></div>
+  </div>
+  <div class="link-actions"><button class="button secondary" @onclick="Unlink" disabled="@(!hasLink || busy)">Zuordnung entfernen</button><button class="button primary" @onclick="Save" disabled="@(customerId==Guid.Empty || busy)">Zuordnung speichern</button></div>
+  @if(message is not null){<div class="notice @(failure?"error":"success")" role="status">@message</div>}
+</section>
+@code{
+    [Parameter] public Guid DocumentId{get;set;}
+    private Guid customerId,policyId,claimId;
+    private List<Customer> customers=[];
+    private List<Policy> policies=[];
+    private List<Claim> claims=[];
+    private bool hasLink,busy,failure;
+    private string? message;
+    protected override async Task OnParametersSetAsync(){
+        customers=await Queries.AskAsync(new ListRecords<Customer>());policies=await Queries.AskAsync(new ListRecords<Policy>());claims=await Queries.AskAsync(new ListRecords<Claim>());
+        var link=(await Queries.AskAsync(new ListDocumentLinks())).SingleOrDefault(x=>x.DocumentId==DocumentId);
+        hasLink=link is not null; customerId=link?.CustomerId??Guid.Empty;policyId=link?.PolicyId??Guid.Empty;claimId=link?.ClaimId??Guid.Empty;
+    }
+    private void CustomerChanged(ChangeEventArgs e){Guid.TryParse(e.Value?.ToString(),out customerId);policyId=claimId=Guid.Empty;}
+    private void PolicyChanged(ChangeEventArgs e){Guid.TryParse(e.Value?.ToString(),out policyId);claimId=Guid.Empty;}
+    private async Task Save(){
+        busy=true;failure=false;
+        try{await Commands.SendAsync(new LinkDocument(DocumentId,customerId,policyId==Guid.Empty?null:policyId,claimId==Guid.Empty?null:claimId));hasLink=true;message="Zuordnung gespeichert.";}
+        catch(Exception ex){failure=true;message=ex.Message;}finally{busy=false;}
+    }
+    private async Task Unlink(){
+        busy=true;failure=false;
+        try{await Commands.SendAsync(new UnlinkDocument(DocumentId));hasLink=false;customerId=policyId=claimId=Guid.Empty;message="Zuordnung entfernt.";}
+        catch(Exception ex){failure=true;message=ex.Message;}finally{busy=false;}
+    }
+}

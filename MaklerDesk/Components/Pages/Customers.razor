@@ -1,0 +1,96 @@
+@page "/customers"
+@page "/customers/{Id:guid}"
+@inject IQueryBus Queries
+@inject ICommandBus Commands
+@inject NavigationManager Nav
+<PageTitle>Kunden | MaklerDesk</PageTitle>
+@if (edit is not null)
+{
+    <div class="page-heading"><div><a class="text-link back" href="/customers">← Kunden</a><h1>@(edit.Revision == 0 ? "Kunde erfassen" : edit.Name)</h1><p>Kunde · @(edit.Revision == 0 ? "Neuer Datensatz" : "Revision " + edit.Revision)</p></div></div>
+    <section class="panel form-panel">
+        <h2>Stammdaten</h2>
+        <EditForm Model="@edit" OnValidSubmit="Save">
+            <DataAnnotationsValidator /><ValidationSummary />
+            <div class="form-grid">
+                <div class="field"><label for="number">Kundennummer</label><SfTextBox ID="number" @bind-Value="edit.Number" /><ValidationMessage For="@(() => edit.Number)" /></div>
+                <div class="field"><label for="name">Name / Firma</label><SfTextBox ID="name" @bind-Value="edit.Name" /><ValidationMessage For="@(() => edit.Name)" /></div>
+                <div class="field"><label for="type">Kundentyp</label><SfDropDownList ID="type" TValue="string" TItem="string" DataSource="@BrokerOptions.CustomerTypes" @bind-Value="edit.Type" /><ValidationMessage For="@(() => edit.Type)" /></div>
+                <div class="field"><label for="status">Status</label><SfDropDownList ID="status" TValue="string" TItem="string" DataSource="@BrokerOptions.CustomerStatuses" @bind-Value="edit.Status" /><ValidationMessage For="@(() => edit.Status)" /></div>
+                <div class="field"><label for="email">E-Mail</label><SfTextBox ID="email" @bind-Value="edit.Email" /><ValidationMessage For="@(() => edit.Email)" /></div>
+                <div class="field"><label for="phone">Telefon</label><SfTextBox ID="phone" @bind-Value="edit.Phone" /><ValidationMessage For="@(() => edit.Phone)" /></div>
+                <div class="field full"><label for="address">Adresse</label><SfTextBox ID="address" @bind-Value="edit.Address" /><ValidationMessage For="@(() => edit.Address)" /></div>
+                <div class="field full"><label for="notes">Notizen</label><SfTextBox ID="notes" @bind-Value="edit.Notes" Multiline="true" /><ValidationMessage For="@(() => edit.Notes)" /></div>
+            </div>
+      
+            @if (error is not null)
+            {
+                <div class="notice error" role="alert">@error</div>
+            }
+            <div class="form-actions"><a class="button secondary" href="/customers">Abbrechen</a><button type="submit" class="button primary" disabled="@busy">@(busy ? "Speichern …" : "Speichern")</button></div>
+        </EditForm>
+    </section>
+    @if (edit.Revision > 0)
+    {
+        <div class="record-links-area"><CustomerRelations CustomerId="@edit.Id" /></div>
+    }
+}
+else
+{
+    <div class="page-heading"><div><h1>Kunden</h1><p>Kundenstammdaten erfassen und ihren Versicherungsbestand anzeigen.</p></div><a class="button primary" href="/customers?new=true">＋ Kunde erfassen</a></div>
+    <section class="panel">
+        <div class="filters">
+            <div class="field grow"><label for="query">Suche</label><SfTextBox ID="query" Placeholder="Kunden durchsuchen …" Value="@query" Input="@(args => query = args.Value ?? "")" ShowClearButton="true" /></div>
+            <div class="field"><label for="filter">Status</label><SfDropDownList ID="filter" TValue="string" TItem="string" DataSource="@BrokerOptions.CustomerStatuses" @bind-Value="status" Placeholder="Alle Status" ShowClearButton="true" /></div>
+            <button class="button secondary" @onclick="Reset">Filter löschen</button>
+        </div>
+        @if (error is not null)
+        {
+            <div class="notice error" role="alert">@error</div>
+        }
+        <div class="grid-summary"><span>@Filtered.Count Datensätze</span><button class="button secondary small" disabled="@(grid is null || Filtered.Count == 0)" @onclick="Export">Excel exportieren</button></div>
+        <SfGrid @ref="grid" TValue="Customer" DataSource="@Filtered" AllowPaging="true" AllowSorting="true" AllowFiltering="true" AllowResizing="true" AllowExcelExport="true" Width="100%">
+            <GridPageSettings PageSize="10" /><GridFilterSettings Type="Syncfusion.Blazor.Grids.FilterType.Menu" />
+            <GridColumns>
+                <GridColumn Field="@nameof(Customer.Number)" HeaderText="Kundennummer" Width="135"><Template Context="item">@{
+                    var row = (Customer)item;
+                }
+                <a class="text-link" href="/customers/@row.Id">@row.Number</a></Template></GridColumn>
+                <GridColumn Field="@nameof(Customer.Name)" HeaderText="Name / Firma" Width="220" />
+                <GridColumn Field="@nameof(Customer.Type)" HeaderText="Kundentyp" Width="150" />
+                <GridColumn Field="@nameof(Customer.Email)" HeaderText="E-Mail" Width="210" />
+                <GridColumn Field="@nameof(Customer.Address)" HeaderText="Adresse / Ort" Width="190" />
+                <GridColumn Field="@nameof(Customer.Status)" HeaderText="Status" Width="130"><Template Context="item"><StatusBadge Value="@(((Customer)item).Status)" /></Template></GridColumn>
+                <GridColumn HeaderText="Aktion" Width="105" AllowFiltering="false" AllowSorting="false"><Template Context="item"><a class="text-link" href="/customers/@(((Customer)item).Id)">Öffnen →</a></Template></GridColumn>
+            </GridColumns>
+        </SfGrid>
+    </section>
+}
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "new")] public bool New { get; set; }
+  
+    private List<Customer> rows = [];
+    private Customer? edit;
+    private SfGrid<Customer>? grid;
+    private string query = "", status = "";
+    private string? error;
+    private bool busy;
+    private List<Customer> Filtered => rows.Where(x => (string.IsNullOrEmpty(status) || x.Status == status) && (x.Number + " " + x.Name + " " + x.Email + " " + x.Address).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null; edit = null; rows = Id.HasValue || New ? [] : await Queries.AskAsync(new ListRecords<Customer>());
+        if (Id.HasValue) { edit = await Queries.AskAsync(new GetRecord<Customer>(Id.Value)); if (edit is null) error = "Datensatz nicht gefunden."; }
+        else if (New) edit = new() { Number = NewNumber("K") };
+    }
+    private async Task Save()
+    {
+        if (edit is null || busy) return;
+        busy = true; error = null;
+        try { await Commands.SendAsync(edit.Revision == 0 ? (ICommand<RecordSaved>)new CreateRecord<Customer>(edit) : new UpdateRecord<Customer>(edit)); Nav.NavigateTo("/customers"); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+    private void Reset() { query = status = ""; }
+    private async Task Export() { if (grid is not null) { try { await grid.ExportToExcelAsync(); } catch (Exception ex) { error = ex.Message; } } }
+    private static string NewNumber(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+}

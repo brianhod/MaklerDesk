@@ -1,0 +1,2 @@
+<span class="file-icon @(Type == "PDF" ? "file-pdf" : Type == "DOCX" ? "file-word" : "file-excel")">@(Type == "PDF" ? "P" : Type == "DOCX" ? "W" : "X")</span>
+@code { [Parameter] public string Type { get; set; } = "PDF"; }

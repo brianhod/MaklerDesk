@@ -1,0 +1,86 @@
+@page "/new"
+@using Syncfusion.Blazor.Navigations
+@inject ICommandBus Commands
+@inject NavigationManager Nav
+<PageTitle>Dokument erfassen | MaklerDesk</PageTitle>
+<div class="page-heading"><div><a class="text-link back" href="/documents">← Dokumente</a><h1>Dokument erfassen</h1><p>Registrieren Sie eine neue Datei in drei Schritten.</p></div></div>
+<section class="panel wizard">
+    <div class="wizard-progress"><SfStepper ActiveStep="@step" ReadOnly="true">
+        <StepperSteps><StepperStep Label="Dokumentdaten" /><StepperStep Label="Datei hochladen" /><StepperStep Label="Prüfen & speichern" /></StepperSteps>
+    </SfStepper></div>
+    <div class="wizard-body">
+        @if (step == 0)
+        {
+            <h2>Dokumentdaten</h2><p class="muted">Geben Sie die wichtigsten Informationen zur Ablage an.</p>
+            <div class="form-grid">
+                <div class="field full"><label for="title">Dokumenttitel *</label><input id="title" @bind="title" maxlength="150" placeholder="z. B. Versicherungsschein Haftpflicht" /></div>
+                <div class="field"><label for="category">Kategorie</label><select id="category" @bind="category">@foreach(var s in ArchiveOptions.Categories){<option>@s</option>}</select></div>
+                <div class="field"><label for="dept">Abteilung</label><select id="dept" @bind="department">@foreach(var s in ArchiveOptions.Departments){<option>@s</option>}</select></div>
+                <div class="field full"><label for="owner">Bearbeiter *</label><input id="owner" @bind="owner" maxlength="100" /></div>
+                <div class="field full"><label for="notes">Notizen</label><textarea id="notes" rows="4" maxlength="1000" @bind="notes" placeholder="Optional"></textarea></div>
+            </div>
+        }
+        else if (step == 1)
+        {
+            <h2>Datei hochladen</h2><p class="muted">PDF, Word (.docx) oder Excel (.xlsx), maximal 10 MB.</p>
+            <div class="upload-box"><span class="upload-icon">↑</span><strong>Datei auswählen</strong><InputFile OnChange="Upload" accept=".pdf,.docx,.xlsx" disabled="@busy" /></div>
+            @if (fileBytes is not null) { <div class="file-preview"><FileBadge Type="@Path.GetExtension(fileName).TrimStart('.').ToUpperInvariant()" /><div><strong>@fileName</strong><small>@((fileBytes.Length / 1024d).ToString("0.0")) KB</small></div><button class="button secondary small" @onclick="RemoveFile">Entfernen</button></div> }
+        }
+        else
+        {
+            <h2>Prüfen und speichern</h2><p class="muted">Das neue Dokument wird als Entwurf mit Version 1 registriert.</p>
+            <dl class="detail-list"><dt>Titel</dt><dd>@title</dd><dt>Kategorie</dt><dd>@category</dd><dt>Abteilung</dt><dd>@department</dd><dt>Bearbeiter</dt><dd>@owner</dd><dt>Datei</dt><dd>@fileName</dd><dt>Notizen</dt><dd>@(string.IsNullOrWhiteSpace(notes) ? "—" : notes)</dd></dl>
+        }
+        @if(error is not null){ <div class="notice error" role="alert">@error</div> }
+    </div>
+    <div class="wizard-footer"><a href="/documents" class="button secondary">Abbrechen</a><span class="spacer"></span>@if(step > 0){<button class="button secondary" @onclick="Back" disabled="@busy">Zurück</button>}<button class="button primary" @onclick="Next" disabled="@busy">@(busy ? "Bitte warten …" : step == 2 ? "Dokument speichern" : "Weiter →")</button></div>
+</section>
+@code {
+    private int step;
+    private string title = "", category = "Bericht", department = "IT", owner = "Demo-Makler", notes = "", fileName = "";
+    private byte[]? fileBytes;
+    private string? error;
+    private bool busy;
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        busy = true; error = null; fileBytes = null; fileName = "";
+        try
+        {
+            await using var stream = e.File.OpenReadStream(ArchiveOptions.MaxBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            ArchiveFileValidator.ValidateFile(Path.GetExtension(e.File.Name).ToLowerInvariant(), bytes);
+            fileBytes = bytes; fileName = e.File.Name;
+        }
+        catch (Exception ex) { error = "Upload fehlgeschlagen: " + ex.Message; }
+        finally { busy = false; }
+    }
+
+    private void RemoveFile() { fileBytes = null; fileName = ""; }
+    private void Back() { step--; error = null; }
+    private async Task Next()
+    {
+        error = null;
+        if (step == 0)
+        {
+            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(owner)) { error = "Titel und Bearbeiter sind erforderlich."; return; }
+            step++; return;
+        }
+        if (step == 1)
+        {
+            if (fileBytes is null) { error = "Bitte wählen Sie eine Datei aus."; return; }
+            step++; return;
+        }
+        if (fileBytes is null) { step = 1; return; }
+        busy = true;
+        try
+        {
+            var doc = await Commands.SendAsync(new CreateDocument(new(title, category, department, owner, notes), fileName, fileBytes));
+            Nav.NavigateTo($"/document/{doc.Id}");
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

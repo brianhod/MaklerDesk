@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>MaklerDesk-Local-Development</UserSecretsId>
+    <SyncfusionVersion>35.2.17</SyncfusionVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MaklerDesk.Infrastructure/MaklerDesk.Infrastructure.csproj" />
+    <PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageReference Include="Syncfusion.Blazor.Grid" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.Inputs" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.DropDowns" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.Navigations" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.Themes" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.SfPdfViewer" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.WordProcessor" Version="$(SyncfusionVersion)" />
+    <PackageReference Include="Syncfusion.Blazor.Spreadsheet" Version="$(SyncfusionVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="SampleData/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="App_Data/**" />
+    <None Remove="App_Data/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Firebird\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Remove="Firebird\**\*" />
+    <None Remove="Firebird\**\*" />
+    <None Include="Firebird\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+  </ItemGroup>
+</Project>

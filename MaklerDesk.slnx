@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="MaklerDesk.Application/MaklerDesk.Application.csproj" />
+  <Project Path="MaklerDesk.Domain/MaklerDesk.Domain.csproj" />
+  <Project Path="MaklerDesk.Infrastructure/MaklerDesk.Infrastructure.csproj" />
+  <Project Path="MaklerDesk.Tests/MaklerDesk.Tests.csproj" />
+  <Project Path="MaklerDesk/MaklerDesk.csproj" />
+</Solution>

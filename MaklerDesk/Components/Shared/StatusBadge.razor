@@ -1,0 +1,11 @@
+<span class="status @Css"><span></span>@Value</span>
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    private string Css => Value switch {
+        "Freigegeben" or "Aktiv" or "Reguliert" or "Erledigt" => "approved",
+        "In Prüfung" or "In Bearbeitung" or "Warten auf Versicherer" or "Offen" or "Hoch" => "review",
+        "Archiviert" or "Inaktiv" or "Abgelaufen" or "Gekündigt" => "archived",
+        "Abgelehnt" => "rejected",
+        _ => "draft"
+    };
+}
