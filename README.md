@@ -2,6 +2,8 @@
 
 Open **MaklerDesk.slnx** in Visual Studio 2026 with .NET 11 support. Choose **MaklerDesk** as the startup project. For the command line, install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and work in the directory containing the solution. The SDK selector accepts stable 11.0 SDKs from 11.0.100 onward.
 
+<img width="1897" height="932" alt="image" src="https://github.com/user-attachments/assets/6580d585-52db-4d6f-81bf-3eefbf44ed83" />
+
 ## Build and test without a running database
 
 ```powershell
